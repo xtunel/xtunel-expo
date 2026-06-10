@@ -1,0 +1,32 @@
+{
+  "name": "xtunel-expo",
+  "version": "0.1.0",
+  "description": "Use xtunel as the tunnel provider for Expo — a drop-in replacement for @expo/ngrok.",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "scripts": {
+    "postinstall": "node download.js",
+    "test": "node --test"
+  },
+  "files": [
+    "index.js",
+    "index.d.ts",
+    "download.js",
+    "src/"
+  ],
+  "keywords": [
+    "expo",
+    "ngrok",
+    "xtunel",
+    "tunnel",
+    "localtunnel"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xtunel/xtunel-expo.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}
