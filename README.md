@@ -48,7 +48,8 @@ Mirrors the `@expo/ngrok` surface:
 ```js
 const xtunel = require("xtunel-expo");
 
-const url = await xtunel.connect({ addr: 8081, authtoken: process.env.XTUNEL_TOKEN });
+// Authenticate via the XTUNEL_TOKEN / XTUNEL_API_KEY env or a prior `xtunel login`.
+const url = await xtunel.connect({ addr: 8081 });
 // → "https://swift-otter-1234.xtunel.online"
 
 await xtunel.disconnect(url); // stop one
@@ -62,7 +63,8 @@ await xtunel.kill();          // stop all
 | `addr` / `port` / `host` | local port to forward to (xtunel forwards to `127.0.0.1:<port>`) |
 | `proto` | only `http`/`https` (xtunel is HTTP-only; other protos throw) |
 | `subdomain` | bind a specific subdomain (must be allocated to your account; otherwise one is auto-assigned) |
-| `authtoken` | xtunel tunnel token (else `XTUNEL_TOKEN` env, or a prior `xtunel login`) |
+| `hostname` | a full hostname; its first DNS label is used as the `subdomain` |
+| `authtoken` | **ignored** — this is Expo's ngrok credential. xtunel uses its own `xtk_` token from `XTUNEL_API_KEY` / `XTUNEL_TOKEN` env or a prior `xtunel login` |
 | `server` | self-hosted agent endpoint `host:port` |
 | `onLogEvent(line)` | receives each raw CLI event line |
 | `onStatusChange(status)` | `"connected"` / `"closed"` |

@@ -39,6 +39,45 @@ function toPort(addr) {
   return Number(m[1]);
 }
 
+/**
+ * Resolve the subdomain label to pass to `xtunel http --subdomain <label>`.
+ * Expo may hand us either a bare `subdomain` label or a full `hostname`; xtunel
+ * only takes a label, so from a hostname we use the first DNS label
+ * (e.g. "swift-otter.xtunel.online" -> "swift-otter").
+ */
+function toSubdomain(opts) {
+  if (opts.subdomain) return String(opts.subdomain);
+  if (opts.hostname) return String(opts.hostname).split(".")[0];
+  return null;
+}
+
+/**
+ * Parse one newline-delimited `xtunel http --output json` event line.
+ * The CLI emits one JSON object per line; the tunnel is live once it emits
+ * `{ "event": "online", "url": "https://…", … }`. Returns a normalized action:
+ *   { type: "online", url }        tunnel is live at `url`
+ *   { type: "reconnecting" }        connection dropped, retrying
+ *   { type: "error", message }      the CLI reported a tunnel error
+ *   null                            blank/non-JSON noise or an unrelated event
+ */
+function parseEventLine(line) {
+  const text = String(line == null ? "" : line).trim();
+  if (!text) return null;
+  let evt;
+  try {
+    evt = JSON.parse(text);
+  } catch {
+    return null; // non-JSON noise
+  }
+  if (!evt || typeof evt !== "object") return null;
+  if (evt.event === "online" && evt.url) return { type: "online", url: evt.url };
+  if (evt.event === "reconnecting") return { type: "reconnecting" };
+  if (evt.event === "error") {
+    return { type: "error", message: evt.message || "xtunel: tunnel error" };
+  }
+  return null;
+}
+
 async function connect(optsOrPort) {
   const opts = normalize(optsOrPort);
 
@@ -50,14 +89,23 @@ async function connect(optsOrPort) {
   }
 
   const port = toPort(opts.addr);
-  const token = opts.authtoken || storedToken || process.env.XTUNEL_TOKEN;
 
   const args = ["http", String(port), "--output", "json"];
-  if (opts.subdomain) args.push("--subdomain", String(opts.subdomain));
+  const subdomain = toSubdomain(opts);
+  if (subdomain) args.push("--subdomain", subdomain);
   if (opts.prod === true) args.push("--prod");
 
+  // xtunel authenticates with its own `xtk_` API key, NOT Expo's ngrok
+  // `authtoken`. Credential precedence mirrors the CLI: XTUNEL_API_KEY ->
+  // XTUNEL_TOKEN (both inherited from process.env below) -> saved config
+  // (~/.config/xtunel from `xtunel login`). Expo's `opts.authtoken` is
+  // deliberately ignored so an ngrok token never leaks into xtunel. A token set
+  // programmatically via this module's authtoken() is used only as a last
+  // resort, when no xtunel env credential is present.
   const env = Object.assign({}, process.env);
-  if (token) env.XTUNEL_TOKEN = token;
+  if (!env.XTUNEL_API_KEY && !env.XTUNEL_TOKEN && storedToken) {
+    env.XTUNEL_TOKEN = storedToken;
+  }
   if (opts.server) env.XTUNEL_SERVER = String(opts.server);
 
   const child = spawn(getBinaryPath(), args, { env, windowsHide: true });
@@ -72,27 +120,23 @@ async function connect(optsOrPort) {
       if (!text) return;
       if (opts.onLogEvent) opts.onLogEvent(text);
 
-      let evt;
-      try {
-        evt = JSON.parse(text);
-      } catch {
-        return; // ignore non-JSON noise
-      }
+      const action = parseEventLine(text);
+      if (!action) return; // blank/non-JSON noise or an unrelated event
 
-      if (evt.event === "online") {
+      if (action.type === "online") {
         if (!settled) {
           settled = true;
           activeProcess = child;
-          tunnels.set(evt.url, child);
-          resolve(evt.url);
+          tunnels.set(action.url, child);
+          resolve(action.url);
         }
         if (opts.onStatusChange) opts.onStatusChange("connected");
-      } else if (evt.event === "reconnecting") {
+      } else if (action.type === "reconnecting") {
         if (opts.onStatusChange) opts.onStatusChange("closed");
-      } else if (evt.event === "error" && !settled) {
+      } else if (action.type === "error" && !settled) {
         settled = true;
         child.kill();
-        reject(new Error(evt.message || "xtunel: tunnel error"));
+        reject(new Error(action.message));
       }
     });
 
@@ -196,4 +240,8 @@ module.exports = {
   getUrl,
   getApi,
   getVersion,
+  // Exported for unit testing.
+  parseEventLine,
+  toSubdomain,
+  toPort,
 };
