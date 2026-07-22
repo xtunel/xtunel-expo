@@ -63,12 +63,40 @@ function truthy(v) {
   return v && v !== "0" && v.toLowerCase() !== "false";
 }
 
-main().catch((err) => {
-  // Don't hard-fail the install — the runtime can fall back to `xtunel` on PATH
-  // or an XTUNEL_BIN override.
-  console.warn(
-    `xtunel-expo: could not download the xtunel binary (${err.message}).\n` +
-      "  Install it yourself (https://xtunel.app/install.sh) or set XTUNEL_BIN, " +
-      "and it will be used at runtime."
-  );
-});
+/**
+ * A plain `npm install` must succeed with no credentials configured. xtunel
+ * needs an account token to open a tunnel, but that's a *runtime* concern — the
+ * binary download is public and token-independent. So instead of gating (and
+ * failing) the install on a token, we just leave a friendly reminder and exit 0.
+ */
+function noticeIfNoToken() {
+  if (!process.env.XTUNEL_TOKEN && !process.env.XTUNEL_API_KEY) {
+    console.log(
+      "xtunel-expo: no xtunel token detected. That's fine for install — but set\n" +
+        "  XTUNEL_TOKEN (or run `xtunel login`) before your first `expo start --tunnel`.\n" +
+        "  Get one at https://app.xtunel.app."
+    );
+  }
+}
+
+// Only run the download when invoked directly as the postinstall step — not
+// when required by a test.
+if (require.main === module) {
+  main()
+    .catch((err) => {
+      // Don't hard-fail the install — the runtime can fall back to `xtunel` on
+      // PATH or an XTUNEL_BIN override.
+      console.warn(
+        `xtunel-expo: could not download the xtunel binary (${err.message}).\n` +
+          "  Install it yourself (https://xtunel.app/install.sh) or set XTUNEL_BIN, " +
+          "and it will be used at runtime."
+      );
+    })
+    .finally(() => {
+      noticeIfNoToken();
+      // Belt-and-braces: a missing binary or token is never an install failure.
+      process.exitCode = 0;
+    });
+}
+
+module.exports = { noticeIfNoToken, truthy };

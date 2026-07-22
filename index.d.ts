@@ -18,7 +18,13 @@ declare module "xtunel-expo" {
       port?: string | number;
       /** Subdomain to bind (must be allocated to your account; else auto-assigned). */
       subdomain?: string;
-      /** xtunel tunnel token (otherwise XTUNEL_TOKEN env or a prior `xtunel login`). */
+      /** A full hostname; its first DNS label is used as the `subdomain`. */
+      hostname?: string;
+      /**
+       * Ignored. This is Expo's ngrok credential and is deliberately not passed
+       * to xtunel — xtunel authenticates with its own `xtk_` token from the
+       * XTUNEL_API_KEY / XTUNEL_TOKEN env or a prior `xtunel login`.
+       */
       authtoken?: string;
       /** Self-hosted agent endpoint host:port. */
       server?: string;
